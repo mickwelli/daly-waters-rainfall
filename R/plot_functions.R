@@ -1,42 +1,39 @@
 create_cum_plot <- function(df, highlight_fy_year = NULL) {
-
-  # Perform the math inside the function
   plot_ready_data <- df %>%
     mutate(
-      Rain = as.numeric(Rain),
-      FY_Year = if_else(month(Date) >= 7, year(Date), year(Date) - 1),
-      FY_Label = paste0(FY_Year, "-", substr(FY_Year + 1, 3, 4))
-    ) %>%
-    group_by(FY_Label) %>%
-    arrange(Date) %>%
-    mutate(
-      # Force both to be simple 'Date' class objects
-      Start_of_FY = as.Date(paste0(FY_Year, "-07-01")),
       Date = as.Date(Date),
-
-      # Now the subtraction will work perfectly
-      Day_of_FY = as.numeric(Date - Start_of_FY) + 1,
-      # Calculate cumulative rainfall
+      Rain = as.numeric(Rain),
+      m = month(Date),
+      y = year(Date),
+      FY_Year = if_else(m >= 7L, y + 1L, y),
+      FY_Label = paste0(FY_Year - 1L, "\u2013", substr(FY_Year, 3, 4)),
+      Start_of_FY = as.Date(paste0(FY_Year - 1L, "-07-01")),
+      Day_of_FY = as.numeric(Date - Start_of_FY) + 1
+    ) %>%
+    arrange(FY_Year, Date) %>%
+    group_by(FY_Year, FY_Label) %>%
+    mutate(
       Cum_Rain = cumsum(coalesce(Rain, 0)),
-      # Create the tooltip string
-      Max_Rain = max(Cum_Rain),
-      my_tooltip = paste0("FY: ", FY_Label, "\nTotal: ", round(Max_Rain, 1), "mm")
+      Max_Rain = max(Cum_Rain, na.rm = TRUE),
+      my_tooltip = paste0("FY: ", FY_Label, "\nTotal: ", round(Max_Rain, 1), " mm")
     ) %>%
     ungroup()
 
   target_fy <- if (!is.null(highlight_fy_year)) {
-    highlight_fy_year
+    as.integer(highlight_fy_year)
   } else {
     max(plot_ready_data$FY_Year, na.rm = TRUE)
   }
 
-  plot_ready_data <- plot_ready_data %>%
-    mutate(is_current_fy = FY_Year == target_fy)
+  other_fy_data <- dplyr::filter(plot_ready_data, FY_Year != target_fy)
+  current_fy_data <- dplyr::filter(plot_ready_data, FY_Year == target_fy)
 
-  other_fy_data <- filter(plot_ready_data, !is_current_fy)
-  current_fy_data <- filter(plot_ready_data, is_current_fy)
+  subtitle_txt <- if (nrow(current_fy_data) > 0) {
+    paste("Highlighted:", unique(current_fy_data$FY_Label)[1])
+  } else {
+    paste0("No data in selection for FY ", target_fy - 1L, "\u2013", substr(target_fy, 3, 4))
+  }
 
-  # Create the plot with current FY rendered on top
   p <- ggplot() +
     geom_line_interactive(
       data = other_fy_data,
@@ -67,16 +64,12 @@ create_cum_plot <- function(df, highlight_fy_year = NULL) {
     theme_minimal() +
     labs(
       title = "Cumulative Rainfall by Financial Year",
-      subtitle = if (nrow(current_fy_data) > 0) {
-        paste("Highlighted:", unique(current_fy_data$FY_Label)[1])
-      } else {
-        NULL
-      },
+      subtitle = subtitle_txt,
       x = "Day of Financial Year (Starting July 1st)",
       y = "Cumulative Rainfall (mm)"
     )
 
-  return(girafe(ggobj = p))
+  girafe(ggobj = p)
 }
 
 create_bar_plot <- function(df) {
