@@ -18,7 +18,7 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          Rscript -e 'install.packages(c("rsconnect", "shiny", "dplyr", "ggplot2", "ggiraph", "reactable", "lubridate", "tidyr"))'
+          Rscript -e 'install.packages(c("rsconnect", "shiny", "shinyWidgets", "dplyr", "ggplot2", "ggiraph", "reactable", "lubridate", "tidyr"))'
 
       - name: Authorize and Deploy
         run: |
