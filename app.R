@@ -1,4 +1,5 @@
 library(shiny)
+library(shinyWidgets)
 library(ggiraph)
 library(ggplot2)
 library(dplyr)
@@ -14,10 +15,8 @@ for (f in files) {
 }
 
 # 2. Load clean data
-# Define the raw GitHub URL
 github_url <- "https://raw.githubusercontent.com/mickwelli/daly-waters-rainfall/main/data/Rain_DW.rds"
 
-# Download to a temporary file and read it
 tmp <- tempfile(fileext = ".rds")
 download.file(github_url, tmp, mode = "wb", quiet = TRUE)
 
@@ -29,22 +28,27 @@ df <- readRDS(tmp) %>%
     FY_Label = paste0(FY_Year - 1, "–", substr(FY_Year, 3, 4))
   )
 
-# --- UI Section ---
-min_data_fy <- min(df$FY_Year, na.rm = TRUE)
-max_data_fy <- max(df$FY_Year, na.rm = TRUE)
+# Ordered lookup table mapping each label to its numeric financial year
+fy_lookup <- df %>%
+  distinct(FY_Year, FY_Label) %>%
+  arrange(FY_Year)
 
+# --- UI Section ---
 ui <- fluidPage(
   titlePanel("Daly Waters Rainfall Dashboard"),
 
   sidebarLayout(
     sidebarPanel(
-      sliderInput(
-        "yearRange",
-        "Financial Year Range:",
-        min = min_data_fy,
-        max = max_data_fy,
-        value = c(min_data_fy, max_data_fy),
-        sep = ""
+      sliderTextInput(
+        inputId = "yearRange",
+        label = "Financial Year Range:",
+        choices = fy_lookup$FY_Label,
+        selected = c(
+          fy_lookup$FY_Label[1],
+          fy_lookup$FY_Label[nrow(fy_lookup)]
+        ),
+        grid = FALSE,
+        dragRange = TRUE
       ),
       hr(),
       p("The slider filters both the annual totals and the anomalies simultaneously.")
@@ -87,7 +91,7 @@ ui <- fluidPage(
                             the township (ID: 014618) and airstrip (ID: 014626).
                             Data availability for each station is shown below."),
                           tags$figure(
-                            style = "text-align: center;", # Centers both image and caption
+                            style = "text-align: center;",
                             img(src = "my_images/DW_town_dataavail.png",
                                 width = "100%",
                                 style = "border-radius: 10px; border: 1px solid #ddd;"),
@@ -97,7 +101,7 @@ ui <- fluidPage(
                             )
                           ),
                           tags$figure(
-                            style = "text-align: center;", # Centers both image and caption
+                            style = "text-align: center;",
                             img(src = "my_images/DW_air_dataavail.png",
                                 width = "100%",
                                 style = "border-radius: 10px; border: 1px solid #ddd;"),
@@ -117,10 +121,9 @@ ui <- fluidPage(
                           br()
                    )
                  )
-        ), # End of README tab
+        ),
         tabPanel("Seasonal Accumulation", girafeOutput("cumPlot")),
 
-        # Stacking the Bar and Anomaly plots
         tabPanel("Annual Totals",
                  fluidRow(
                    column(12,
@@ -129,7 +132,7 @@ ui <- fluidPage(
                           p("Adjusting the slidebar updates the standardised anomaly and median calculations, showing
                             that the median annual rainfall (mm) value generally increases over time."),
                           girafeOutput("totalBarPlot", width = "100%", height = "auto"),
-                          hr(), # Visual line between plots
+                          hr(),
                           girafeOutput("anomalyPlot", width = "100%", height = "auto")
                    )
                  )
@@ -144,7 +147,7 @@ ui <- fluidPage(
                           br(),
                           p("Any column can be used to rank data in ascending/descending order."),
                           br(),
-                          reactableOutput("daysTable") # Output for the table
+                          reactableOutput("daysTable")
                    )
                  )
         )
@@ -156,11 +159,28 @@ ui <- fluidPage(
 # --- Server Section ---
 server <- function(input, output) {
 
+  # Convert selected FY_Label bounds back to numeric FY_Year bounds
+  selected_fy_years <- reactive({
+    req(input$yearRange)
+    start_fy <- fy_lookup$FY_Year[match(input$yearRange[1], fy_lookup$FY_Label)]
+    end_fy   <- fy_lookup$FY_Year[match(input$yearRange[2], fy_lookup$FY_Label)]
+    c(start_fy, end_fy)
+  })
+
   # Reactive data subset based on the slider
   filtered_df <- reactive({
+    yrs <- selected_fy_years()
     df %>%
-      filter(FY_Year >= input$yearRange[1],
-             FY_Year <= input$yearRange[2])
+      filter(FY_Year >= yrs[1],
+             FY_Year <= yrs[2])
+  })
+
+  # Current Australian financial year (end-year convention: July 2026 - June 2027 -> 2027)
+  current_fy <- reactive({
+    today <- Sys.Date()
+    yr <- lubridate::year(today)
+    mo <- lubridate::month(today)
+    if (mo >= 7) yr + 1 else yr
   })
 
   # 1. Total Bar Plot (Top)
@@ -173,9 +193,9 @@ server <- function(input, output) {
     create_anomaly_plot(filtered_df())
   })
 
-  # 3. Cumulative Plot (From previous steps)
+  # 3. Cumulative Plot
   output$cumPlot <- renderGirafe({
-    create_cum_plot(filtered_df())
+    create_cum_plot(filtered_df(), highlight_fy_year = current_fy())
   })
 
   # 4. Reactable
