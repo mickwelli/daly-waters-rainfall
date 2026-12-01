@@ -1,4 +1,4 @@
-create_cum_plot <- function(df) {
+create_cum_plot <- function(df, highlight_fy_year = NULL) {
 
   # Perform the math inside the function
   plot_ready_data <- df %>%
@@ -24,15 +24,57 @@ create_cum_plot <- function(df) {
     ) %>%
     ungroup()
 
-  # Create the plot
-  p <- ggplot(plot_ready_data, aes(x = Day_of_FY, y = Cum_Rain, group = FY_Label)) +
-    geom_line_interactive(aes(tooltip = my_tooltip, data_id = FY_Label),
-                          alpha = 0.4, color = "steelblue") +
+  target_fy <- if (!is.null(highlight_fy_year)) {
+    highlight_fy_year
+  } else {
+    max(plot_ready_data$FY_Year, na.rm = TRUE)
+  }
+
+  plot_ready_data <- plot_ready_data %>%
+    mutate(is_current_fy = FY_Year == target_fy)
+
+  other_fy_data <- filter(plot_ready_data, !is_current_fy)
+  current_fy_data <- filter(plot_ready_data, is_current_fy)
+
+  # Create the plot with current FY rendered on top
+  p <- ggplot() +
+    geom_line_interactive(
+      data = other_fy_data,
+      aes(
+        x = Day_of_FY,
+        y = Cum_Rain,
+        group = FY_Label,
+        tooltip = my_tooltip,
+        data_id = FY_Label
+      ),
+      alpha = 0.4,
+      linewidth = 0.7,
+      color = "steelblue"
+    ) +
+    geom_line_interactive(
+      data = current_fy_data,
+      aes(
+        x = Day_of_FY,
+        y = Cum_Rain,
+        group = FY_Label,
+        tooltip = my_tooltip,
+        data_id = FY_Label
+      ),
+      alpha = 1,
+      linewidth = 1.6,
+      color = "#D95F02"
+    ) +
     theme_minimal() +
     labs(
       title = "Cumulative Rainfall by Financial Year",
+      subtitle = if (nrow(current_fy_data) > 0) {
+        paste("Highlighted:", unique(current_fy_data$FY_Label)[1])
+      } else {
+        NULL
+      },
       x = "Day of Financial Year (Starting July 1st)",
-      y = "Cumulative Rainfall (mm)")
+      y = "Cumulative Rainfall (mm)"
+    )
 
   return(girafe(ggobj = p))
 }

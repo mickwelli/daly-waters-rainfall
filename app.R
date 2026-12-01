@@ -25,10 +25,12 @@ df <- readRDS(tmp) %>%
   mutate(
     Date = as.Date(Date),
     Rain = as.numeric(Rain),
-    FY_Year = if_else(Month >= 7, Year, Year - 1)
+    FY_Year = if_else(Month >= 7, Year + 1, Year),
+    FY_Label = paste0(FY_Year - 1, "–", substr(FY_Year, 3, 4))
   )
 
 # --- UI Section ---
+min_data_fy <- min(df$FY_Year, na.rm = TRUE)
 max_data_fy <- max(df$FY_Year, na.rm = TRUE)
 
 ui <- fluidPage(
@@ -36,12 +38,14 @@ ui <- fluidPage(
 
   sidebarLayout(
     sidebarPanel(
-      # This slider will now control plots across different tabs
-      sliderInput("yearRange", "Financial Year Range:",
-                  min = min(df$FY_Year, na.rm = TRUE),
-                  max = max(df$FY_Year, na.rm = TRUE),
-                  value = c(1889, max_data_fy), 
-                  sep = ""),
+      sliderInput(
+        "yearRange",
+        "Financial Year Range:",
+        min = min_data_fy,
+        max = max_data_fy,
+        value = c(min_data_fy, max_data_fy),
+        sep = ""
+      ),
       hr(),
       p("The slider filters both the annual totals and the anomalies simultaneously.")
     ),
@@ -52,7 +56,7 @@ ui <- fluidPage(
                  fluidRow(
                    column(8, offset = 2,
                           br(),
-                          h2("Daly Waters Rainfall Analysis (1889–2026)"),
+                          h2("Daly Waters Rainfall Analysis (1889–present)"),
                           p("This dashboard provides a visual history of rainfall recorded at Daly Waters, Northern Territory."),
 
                           hr(),
@@ -107,7 +111,7 @@ ui <- fluidPage(
                             tags$li(strong("1889 - 1960:"), "Township"),
                             tags$li(strong("1960 - 1970:"), "Airstrip"),
                             tags$li(strong("1970 - 2000:"), "Township"),
-                            tags$li(strong("2000 - 2026:"), "Airstrip")
+                            tags$li(strong("2000 - current:"), "Airstrip")
                           ),
                           br(), br(),
                           br()
